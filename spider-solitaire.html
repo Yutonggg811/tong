@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>蜘蛛纸牌</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    background: #1a6b3c;
+    background-image:
+        radial-gradient(ellipse at 30% 20%, rgba(46,125,50,0.4) 0%, transparent 60%),
+        radial-gradient(ellipse at 70% 80%, rgba(27,94,32,0.3) 0%, transparent 60%);
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ===== 顶部控制栏 ===== */
+.top-bar {
+    flex-shrink: 0;
+    height: 60px;
+    background: #14532d;
+    border-bottom: 2px solid #0d3b1f;
+    display: grid;
+    grid-template-columns: 200px 1fr 380px;
+    align-items: center;
+    padding: 0 16px;
+    gap: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    z-index: 100;
+}
+
+/* 左区：备用牌堆 */
+.zone-stock {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 100%;
+}
+
+.stock-pile {
+    width: 50px;
+    height: 44px;
+    background: linear-gradient(135deg, #1a237e, #283593);
+    border: 2px solid #5c6bc0;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    transition: transform 0.1s;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    position: relative;
+}
+
+.stock-pile:hover { transform: scale(1.06); }
+.stock-pile:active { transform: scale(0.95); }
+.stock-pile.disabled { opacity: 0.35; cursor: default; pointer-events: none; }
+
+.stock-pile::after { content: '🕸️'; }
+
+.stock-label {
+    color: #a5d6a7;
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.stock-label b {
+    color: #fff;
+    font-size: 16px;
+}
+
+/* 中区：功能按钮 */
+.zone-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 100%;
+}
+
+.btn {
+    height: 34px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    transition: background 0.15s, transform 0.1s;
+}
+
+.btn:active { transform: scale(0.94); }
+
+.btn-hint { background: #f9a825; color: #fff; }
+.btn-hint:hover { background: #f57f17; }
+
+.btn-undo { background: #5c6bc0; color: #fff; }
+.btn-undo:hover { background: #3f51b5; }
+
+.btn-new { background: #e53935; color: #fff; }
+.btn-new:hover { background: #c62828; }
+
+.stat-box {
+    height: 34px;
+    padding: 0 12px;
+    background: rgba(0,0,0,0.35);
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    color: #ffd54f;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* 右区：完成区 */
+.zone-complete {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    height: 100%;
+}
+
+.done-slot {
+    width: 38px;
+    height: 44px;
+    border: 1.5px dashed rgba(255,255,255,0.25);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+}
+
+.done-slot.filled {
+    border-color: #66bb6a;
+    background: rgba(76,175,80,0.2);
+    box-shadow: 0 0 6px rgba(76,175,80,0.4);
+}
+
+.done-slot.filled::after { content: '♠'; color: #a5d6a7; }
+
+/* ===== 游戏主区域 ===== */
+.game-area {
+    flex: 1;
+    overflow: hidden;
+    padding: 14px 10px 10px;
+    display: flex;
+    justify-content: center;
+}
+
+.tableau {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    max-width: 1100px;
+}
+
+.column {
+    flex: 1;
+    position: relative;
+    min-height: 100%;
+}
+
+.col-base {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 120px;
+    border: 2px dashed rgba(255,255,255,0.12);
+    border-radius: 7px;
+}
+
+.column.can-drop .col-base {
+    border-color: rgba(255,255,0,0.5);
+    background: rgba(255,255,0,0.06);
+}
+
+/* ===== 卡牌 ===== */
+.card {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 120px;
+    border-radius: 7px;
+}
+
+/* 背面 */
+.card-back {
+    width: 100%; height: 100%;
+    background: linear-gradient(145deg, #1e2f7a, #15205a);
+    border: 2px solid #4a5ac0;
+    border-radius: 7px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    position: relative;
+    overflow: hidden;
+}
+
+.card-back::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+}
+
+/* 正面 */
+.card-face {
+    width: 100%; height: 100%;
+    background: #ffffff;
+    border: 1.5px solid #c0c0c0;
+    border-radius: 7px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    position: relative;
+    overflow: hidden;
+}
+
+.card.draggable .card-face {
+    cursor: grab;
+}
+
+.card.draggable:hover .card-face {
+    border-color: #999;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+}
+
+.card.dragging {
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.card.hint-on .card-face {
+    box-shadow: 0 0 6px 3px #ffeb3b, 0 0 14px 5px rgba(255,235,59,0.4);
+    border-color: #fbc02d;
+}
+
+/* 卡牌内容 */
+.c-tl, .c-br {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1;
+}
+
+.c-tl { top: 5px; left: 6px; }
+.c-br { bottom: 5px; right: 6px; transform: rotate(180deg); }
+
+.c-rank {
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.c-suit-s {
+    font-size: 12px;
+}
+
+.c-suit-big {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 30px;
+    opacity: 0.8;
+}
+
+.card.red .c-rank, .card.red .c-suit-s, .card.red .c-suit-big { color: #c62828; }
+.card.black .c-rank, .card.black .c-suit-s, .card.black .c-suit-big { color: #212121; }
+
+/* ===== 拖拽幽灵 ===== */
+.drag-ghost {
+    position: fixed;
+    top: 0; left: 0;
+    pointer-events: none;
+    z-index: 90000;
+    will-change: transform;
+}
+
+.drag-ghost .ghost-card {
+    position: absolute;
+    left: 0;
+    width: 90px;
+    height: 120px;
+    background: #fff;
+    border: 1.5px solid #999;
+    border-radius: 7px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 15px;
+}
+
+.drag-ghost .ghost-card.red { color: #c62828; }
+.drag-ghost .ghost-card.black { color: #212121; }
+
+/* ===== 弹窗 ===== */
+.modal-bg {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 99999;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-bg.open { display: flex; }
+
+.modal {
+    background: #fff;
+    border-radius: 14px;
+    padding: 32px 40px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    animation: popUp 0.25s ease;
+    min-width: 300px;
+}
+
+@keyframes popUp {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+.modal h2 { font-size: 22px; color: #2e7d32; margin-bottom: 8px; }
+.modal p { color: #555; font-size: 14px; margin-bottom: 20px; }
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.modal-actions .btn { height: 38px; padding: 0 24px; font-size: 14px; border-radius: 6px; }
+.btn-ok { background: #43a047; color: #fff; }
+.btn-ok:hover { background: #2e7d32; }
+.btn-no { background: #eee; color: #444; }
+.btn-no:hover { background: #ddd; }
+</style>
+</head>
+<body>
+
+<!-- 顶部控制栏 -->
+<div class="top-bar">
+    <div class="zone-stock">
+        <div class="stock-pile" id="stockPile"></div>
+        <div class="stock-label">备用牌堆<br><b id="stockNum">50</b> 张</div>
+    </div>
+
+    <div class="zone-controls">
+        <button class="btn btn-hint" id="btnHint">💡 提示</button>
+        <button class="btn btn-undo" id="btnUndo">↩ 撤销</button>
+        <button class="btn btn-new" id="btnNew">🔄 重开</button>
+        <span class="stat-box" id="statMoves">步数: 0</span>
+    </div>
+
+    <div class="zone-complete" id="zoneComplete"></div>
+</div>
+
+<!-- 游戏主区域 -->
+<div class="game-area">
+    <div class="tableau" id="tableau"></div>
+</div>
+
+<!-- 胜利弹窗 -->
+<div class="modal-bg" id="modalWin">
+    <div class="modal">
+        <h2>🎉 恭喜通关！</h2>
+        <p id="winText">完成全部8组！</p>
+        <div class="modal-actions">
+            <button class="btn btn-ok" onclick="closeModal('modalWin');newGame();">再来一局</button>
+        </div>
+    </div>
+</div>
+
+<!-- 确认弹窗 -->
+<div class="modal-bg" id="modalConfirm">
+    <div class="modal">
+        <h2>重新开始？</h2>
+        <p>当前进度将丢失。</p>
+        <div class="modal-actions">
+            <button class="btn btn-ok" onclick="closeModal('modalConfirm');newGame();">确认</button>
+            <button class="btn btn-no" onclick="closeModal('modalConfirm');">取消</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============ 常量 ============
+const SUITS = ['♠','♥','♦','♣'];
+const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const RV = {A:1,'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10,J:11,Q:12,K:13};
+const COLS = 10;
+const DEAL_COUNTS = [6,6,6,6,5,5,5,5,5,5];
+const FACE_DOWN_OFFSET = 12;
+const FACE_UP_OFFSET = 26;
+const CARD_H = 120;
+
+// ============ 状态 ============
+let columns, stock, completed, moves, history;
+
+// ============ 初始化 ============
+function newGame() {
+    const deck = [];
+    for (let d = 0; d < 2; d++)
+        for (const s of SUITS)
+            for (const r of RANKS)
+                deck.push({ s, r, up: false });
+
+    for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+
+    columns = Array.from({ length: COLS }, () => []);
+    let idx = 0;
+    for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r < DEAL_COUNTS[c]; r++) {
+            const card = deck[idx++];
+            card.up = (r === DEAL_COUNTS[c] - 1);
+            columns[c].push(card);
+        }
+    }
+    stock = deck.slice(idx);
+    completed = 0;
+    moves = 0;
+    history = [];
+    render();
+}
+
+// ============ 规则判断 ============
+
+// 从colIdx的fromIdx开始到底部是否为合法可拖动序列
+function validSeq(col, fromIdx) {
+    const arr = columns[col];
+    for (let i = fromIdx; i < arr.length; i++) {
+        if (!arr[i].up) return false;
+        if (i > fromIdx) {
+            if (arr[i].s !== arr[i-1].s) return false;
+            if (RV[arr[i-1].r] !== RV[arr[i].r] + 1) return false;
+        }
+    }
+    return true;
+}
+
+// 能否将首牌rank放到目标列
+function canPlace(firstCard, destCol) {
+    const dest = columns[destCol];
+    if (dest.length === 0) return true;
+    return RV[dest[dest.length - 1].r] === RV[firstCard.r] + 1;
+}
+
+// 检查列底部是否有完整K-A同花色序列
+function checkComplete(col) {
+    const arr = columns[col];
+    if (arr.length < 13) return false;
+    const base = arr.length - 13;
+    if (RV[arr[base].r] !== 13) return false;
+    const suit = arr[base].s;
+    for (let i = 0; i < 13; i++) {
+        const c = arr[base + i];
+        if (!c.up || c.s !== suit || RV[c.r] !== 13 - i) return false;
+    }
+    return true;
+}
+
+function flipTop(col) {
+    const arr = columns[col];
+    if (arr.length > 0 && !arr[arr.length - 1].up) arr[arr.length - 1].up = true;
+}
+
+// ============ 操作 ============
+
+function pushHistory() {
+    history.push({
+        columns: columns.map(c => c.map(x => ({...x}))),
+        stock: stock.map(x => ({...x})),
+        completed, moves
+    });
+    if (history.length > 80) history.shift();
+}
+
+function doMove(srcCol, cardIdx, destCol) {
+    pushHistory();
+    const cards = columns[srcCol].splice(cardIdx);
+    columns[destCol].push(...cards);
+    flipTop(srcCol);
+    moves++;
+
+    if (checkComplete(destCol)) {
+        columns[destCol].splice(columns[destCol].length - 13, 13);
+        completed++;
+        flipTop(destCol);
+    }
+
+    render();
+
+    if (completed === 8) {
+        setTimeout(() => {
+            document.getElementById('winText').textContent = `用 ${moves} 步完成了全部8组！`;
+            document.getElementById('modalWin').classList.add('open');
+        }, 400);
+    }
+}
+
+function doDeal() {
+    if (stock.length === 0) return;
+    for (let c = 0; c < COLS; c++) {
+        if (columns[c].length === 0) {
+            alert('所有列必须有牌才能发牌！\n请先将牌移到空列中。');
+            return;
+        }
+    }
+
+    pushHistory();
+    for (let c = 0; c < COLS; c++) {
+        if (stock.length === 0) break;
+        const card = stock.pop();
+        card.up = true;
+        columns[c].push(card);
+    }
+    moves++;
+
+    // 发牌后检查完成
+    for (let c = 0; c < COLS; c++) {
+        if (checkComplete(c)) {
+            columns[c].splice(columns[c].length - 13, 13);
+            completed++;
+            flipTop(c);
+        }
+    }
+
+    render();
+
+    if (completed === 8) {
+        setTimeout(() => {
+            document.getElementById('winText').textContent = `用 ${moves} 步完成了全部8组！`;
+            document.getElementById('modalWin').classList.add('open');
+        }, 400);
+    }
+}
+
+function doUndo() {
+    if (history.length === 0) { alert('没有可撤销的操作'); return; }
+    const s = history.pop();
+    columns = s.columns;
+    stock = s.stock;
+    completed = s.completed;
+    moves = s.moves;
+    render();
+}
+
+function doHint() {
+    clearHints();
+    let best = null, bestSc = -1;
+    for (let src = 0; src < COLS; src++) {
+        for (let idx = 0; idx < columns[src].length; idx++) {
+            if (!validSeq(src, idx)) continue;
+            const first = columns[src][idx];
+            for (let dst = 0; dst < COLS; dst++) {
+                if (dst === src) continue;
+                if (!canPlace(first, dst)) continue;
+                let sc = 0;
+                const darr = columns[dst];
+                if (darr.length > 0) {
+                    if (darr[darr.length-1].s === first.s) sc += 20;
+                    sc += 5;
+                } else { sc += 1; }
+                if (idx > 0 && !columns[src][idx-1].up) sc += 8;
+                sc += columns[src].length - idx;
+                if (sc > bestSc) { bestSc = sc; best = {src,idx,dst}; }
+            }
+        }
+    }
+    if (best) {
+        const colEls = tableau.children;
+        const srcCards = colEls[best.src].querySelectorAll('.card');
+        for (let i = best.idx; i < srcCards.length; i++) srcCards[i].classList.add('hint-on');
+        const dstCards = colEls[best.dst].querySelectorAll('.card');
+        if (dstCards.length > 0) dstCards[dstCards.length-1].classList.add('hint-on');
+        setTimeout(clearHints, 2200);
+    } else if (stock.length > 0) {
+        alert('无可移动的牌，请发牌！');
+    } else {
+        alert('无可用移动！');
+    }
+}
+
+function clearHints() {
+    document.querySelectorAll('.hint-on').forEach(e => e.classList.remove('hint-on'));
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// ============ 渲染 ============
+
+const tableau = document.getElementById('tableau');
+
+function render() {
+    // 更新顶栏
+    document.getElementById('stockNum').textContent = stock.length;
+    document.getElementById('statMoves').textContent = `步数: ${moves}`;
+    const sp = document.getElementById('stockPile');
+    sp.classList.toggle('disabled', stock.length === 0);
+
+    // 完成区
+    const zc = document.getElementById('zoneComplete');
+    zc.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+        const d = document.createElement('div');
+        d.className = 'done-slot' + (i < completed ? ' filled' : '');
+        zc.appendChild(d);
+    }
+
+    // 牌桌
+    tableau.innerHTML = '';
+    for (let c = 0; c < COLS; c++) {
+        const colEl = document.createElement('div');
+        colEl.className = 'column';
+        colEl.dataset.col = c;
+
+        const base = document.createElement('div');
+        base.className = 'col-base';
+        colEl.appendChild(base);
+
+        const arr = columns[c];
+        let top = 0;
+        for (let i = 0; i < arr.length; i++) {
+            const card = arr[i];
+            const el = document.createElement('div');
+            el.className = 'card';
+            el.style.top = top + 'px';
+            el.style.zIndex = i + 1;
+            el.dataset.col = c;
+            el.dataset.idx = i;
+
+            if (card.up) {
+                const red = card.s === '♥' || card.s === '♦';
+                el.classList.add(red ? 'red' : 'black');
+                if (validSeq(c, i)) el.classList.add('draggable');
+                el.innerHTML = `<div class="card-face">
+                    <div class="c-tl"><span class="c-rank">${card.r}</span><span class="c-suit-s">${card.s}</span></div>
+                    <div class="c-br"><span class="c-rank">${card.r}</span><span class="c-suit-s">${card.s}</span></div>
+                    <span class="c-suit-big">${card.s}</span>
+                </div>`;
+                top += FACE_UP_OFFSET;
+            } else {
+                el.innerHTML = '<div class="card-back"></div>';
+                top += FACE_DOWN_OFFSET;
+            }
+            colEl.appendChild(el);
+        }
+        tableau.appendChild(colEl);
+    }
+}
+
+// ============ 拖拽系统 ============
+
+let dragging = false;
+let dragSrcCol = -1, dragCardIdx = -1;
+let dragOffsetX = 0, dragOffsetY = 0;
+let ghostEl = null;
+let rafId = null;
+let curX = 0, curY = 0;
+
+function beginDrag(col, idx, clientX, clientY) {
+    if (!validSeq(col, idx)) return;
+
+    dragging = true;
+    dragSrcCol = col;
+    dragCardIdx = idx;
+
+    // 计算相对于第一张被拖牌的偏移
+    const colEl = tableau.children[col];
+    const cardEl = colEl.querySelectorAll('.card')[idx];
+    const rect = cardEl.getBoundingClientRect();
+    dragOffsetX = clientX - rect.left;
+    dragOffsetY = clientY - rect.top;
+
+    // 创建ghost
+    ghostEl = document.createElement('div');
+    ghostEl.className = 'drag-ghost';
+    const cards = columns[col].slice(idx);
+    cards.forEach((card, i) => {
+        const g = document.createElement('div');
+        const red = card.s === '♥' || card.s === '♦';
+        g.className = 'ghost-card ' + (red ? 'red' : 'black');
+        g.style.top = (i * FACE_UP_OFFSET) + 'px';
+        g.innerHTML = `${card.r}${card.s}`;
+        ghostEl.appendChild(g);
+    });
+    document.body.appendChild(ghostEl);
+
+    // 立即定位
+    curX = clientX;
+    curY = clientY;
+    positionGhost();
+
+    // 标记源牌为拖拽中
+    for (let i = idx; i < colEl.querySelectorAll('.card').length; i++) {
+        colEl.querySelectorAll('.card')[i].classList.add('dragging');
+    }
+}
+
+function positionGhost() {
+    if (!ghostEl) return;
+    ghostEl.style.transform = `translate(${curX - dragOffsetX}px, ${curY - dragOffsetY}px)`;
+}
+
+function onMove(clientX, clientY) {
+    if (!dragging) return;
+    curX = clientX;
+    curY = clientY;
+
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+        positionGhost();
+        updateDropTarget(curX, curY);
+        rafId = null;
+    });
+}
+
+function updateDropTarget(x, y) {
+    // 清除旧高亮
+    document.querySelectorAll('.can-drop').forEach(e => e.classList.remove('can-drop'));
+
+    const dest = getColAt(x, y);
+    if (dest !== null && dest !== dragSrcCol) {
+        if (canPlace(columns[dragSrcCol][dragCardIdx], dest)) {
+            tableau.children[dest].classList.add('can-drop');
+        }
+    }
+}
+
+function getColAt(x, y) {
+    const children = tableau.children;
+    for (let i = 0; i < children.length; i++) {
+        const r = children[i].getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top - 30 && y <= r.bottom + 30) {
+            return i;
+        }
+    }
+    return null;
+}
+
+function endDrag(clientX, clientY) {
+    if (!dragging) return;
+
+    const dest = getColAt(clientX, clientY);
+    if (dest !== null && dest !== dragSrcCol && canPlace(columns[dragSrcCol][dragCardIdx], dest)) {
+        doMove(dragSrcCol, dragCardIdx, dest);
+    } else {
+        render();
+    }
+
+    cleanupDrag();
+}
+
+function cleanupDrag() {
+    dragging = false;
+    if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    document.querySelectorAll('.dragging').forEach(e => e.classList.remove('dragging'));
+    document.querySelectorAll('.can-drop').forEach(e => e.classList.remove('can-drop'));
+}
+
+// 鼠标事件
+document.addEventListener('mousedown', e => {
+    const card = e.target.closest('.card.draggable');
+    if (!card) return;
+    e.preventDefault();
+    beginDrag(+card.dataset.col, +card.dataset.idx, e.clientX, e.clientY);
+});
+
+document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    e.preventDefault();
+    onMove(e.clientX, e.clientY);
+});
+
+document.addEventListener('mouseup', e => {
+    if (!dragging) return;
+    endDrag(e.clientX, e.clientY);
+});
+
+// 触摸事件
+document.addEventListener('touchstart', e => {
+    const card = e.target.closest('.card.draggable');
+    if (!card) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    beginDrag(+card.dataset.col, +card.dataset.idx, t.clientX, t.clientY);
+}, { passive: false });
+
+document.addEventListener('touchmove', e => {
+    if (!dragging) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    onMove(t.clientX, t.clientY);
+}, { passive: false });
+
+document.addEventListener('touchend', e => {
+    if (!dragging) return;
+    const t = e.changedTouches[0];
+    endDrag(t.clientX, t.clientY);
+});
+
+// 双击自动移动
+document.addEventListener('dblclick', e => {
+    const card = e.target.closest('.card.draggable');
+    if (!card) return;
+    const col = +card.dataset.col, idx = +card.dataset.idx;
+    if (!validSeq(col, idx)) return;
+    const first = columns[col][idx];
+
+    let bestD = -1, bestSc = -1;
+    for (let d = 0; d < COLS; d++) {
+        if (d === col) continue;
+        if (!canPlace(first, d)) continue;
+        let sc = 0;
+        if (columns[d].length > 0) {
+            if (columns[d][columns[d].length-1].s === first.s) sc += 20;
+            sc += 5;
+        } else { sc += 1; }
+        if (sc > bestSc) { bestSc = sc; bestD = d; }
+    }
+    if (bestD >= 0) doMove(col, idx, bestD);
+});
+
+// 备用牌堆点击
+document.getElementById('stockPile').addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    doDeal();
+});
+
+// 按钮
+document.getElementById('btnHint').addEventListener('click', doHint);
+document.getElementById('btnUndo').addEventListener('click', doUndo);
+document.getElementById('btnNew').addEventListener('click', () => {
+    document.getElementById('modalConfirm').classList.add('open');
+});
+
+// 阻止右键菜单
+document.addEventListener('contextmenu', e => {
+    if (e.target.closest('.card, .stock-pile')) e.preventDefault();
+});
+
+// 启动
+newGame();
+</script>
+</body>
+</html>
